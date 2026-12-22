@@ -181,15 +181,16 @@ dependencies = [
 
 [[package]]
 name = "popamp-plugin-api"
-version = "1.0.0"
-source = "git+https://github.com/popamp/popamp-plugin-api?branch=main#d8d8894d3b7cd731f13d59f59b5aeb85b6d65daf"
+version = "2.0.0"
+source = "git+https://github.com/popamp/popamp-plugin-api?branch=api-2#e1ebd3fa7e5ad5bae767006ba795784388fd2484"
 dependencies = [
  "serde",
+ "serde_json",
 ]
 
 [[package]]
 name = "popamp-plugin-youtube"
-version = "1.1.0"
+version = "2.0.0"
 dependencies = [
  "extism-pdk",
  "popamp-plugin-api",

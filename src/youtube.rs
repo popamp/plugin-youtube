@@ -5,7 +5,7 @@
 //! Stream URLs expire after a few hours, so playlists keep the YouTube page
 //! URL and it is resolved again (with a short cache) whenever it is played.
 
-use popamp_plugin_api::{ExecOutput, Play, Tags, Track};
+use popamp_plugin_api::{ExecOutput, Play, Track, TrackMeta};
 use serde_json::Value;
 use std::collections::{BTreeMap, HashMap};
 
@@ -85,8 +85,8 @@ fn length_ms(v: &Value) -> Option<u64> {
     v.get("duration").and_then(|d| d.as_f64()).filter(|d| *d > 0.0).map(|d| (d * 1000.0) as u64)
 }
 
-pub fn tags_from_json(v: &Value) -> Tags {
-    Tags {
+pub fn tags_from_json(v: &Value) -> TrackMeta {
+    TrackMeta {
         title: str_field(v, &["track", "title"]),
         artist: str_field(v, &["artist", "creator", "uploader", "channel"]),
         album: str_field(v, &["album"]),
@@ -98,6 +98,7 @@ pub fn tags_from_json(v: &Value) -> Tags {
         sample_rate: v.get("asr").and_then(|r| r.as_u64()).map(|r| r as u32),
         channels: v.get("audio_channels").and_then(|c| c.as_u64()).map(|c| c as u16),
         codec: str_field(v, &["acodec"]).map(|c| c.split('.').next().unwrap_or(&c).to_uppercase()),
+        ..TrackMeta::default()
     }
 }
 
@@ -106,7 +107,7 @@ pub fn tags_from_json(v: &Value) -> Tags {
 pub struct Resolved {
     pub stream_url: String,
     pub headers: Vec<(String, String)>,
-    pub tags: Tags,
+    pub tags: TrackMeta,
     pub is_live: bool,
 }
 
@@ -150,7 +151,12 @@ pub fn parse_listing(v: &Value) -> Vec<Track> {
     let Some(entries) = v.get("entries").and_then(|e| e.as_array()) else {
         // Not a playlist after all: the page itself is the video.
         return str_field(v, &["webpage_url", "original_url"])
-            .map(|location| vec![Track { location, title: str_field(v, &["title"]), length_ms: length_ms(v) }])
+            .map(|location| {
+                vec![Track {
+                    location,
+                    meta: TrackMeta { title: str_field(v, &["title"]), length_ms: length_ms(v), ..TrackMeta::default() },
+                }]
+            })
             .unwrap_or_default();
     };
     entries
@@ -164,7 +170,8 @@ pub fn parse_listing(v: &Value) -> Vec<Track> {
                 (Some(a), Some(t)) => Some(format!("{a} - {t}")),
                 (_, t) => t,
             };
-            Some(Track { location, title, length_ms: e.get("duration").and_then(|d| d.as_f64()).map(|d| (d * 1000.0) as u64) })
+            let length_ms = e.get("duration").and_then(|d| d.as_f64()).map(|d| (d * 1000.0) as u64);
+            Some(Track { location, meta: TrackMeta { title, length_ms, ..TrackMeta::default() } })
         })
         .collect()
 }
@@ -262,13 +269,19 @@ mod tests {
         assert_eq!(items.len(), 2);
         assert_eq!(
             items[0],
-            Track { location: "https://www.youtube.com/watch?v=aaa".into(), title: Some("Band - One".into()), length_ms: Some(61_500) }
+            Track {
+                location: "https://www.youtube.com/watch?v=aaa".into(),
+                meta: TrackMeta { title: Some("Band - One".into()), length_ms: Some(61_500), ..TrackMeta::default() }
+            }
         );
-        assert_eq!(items[1].title.as_deref(), Some("Two"));
+        assert_eq!(items[1].meta.title.as_deref(), Some("Two"));
         let page = serde_json::json!({"webpage_url":"https://youtu.be/x","title":"Solo","duration":2});
         assert_eq!(
             parse_listing(&page),
-            [Track { location: "https://youtu.be/x".into(), title: Some("Solo".into()), length_ms: Some(2000) }]
+            [Track {
+                location: "https://youtu.be/x".into(),
+                meta: TrackMeta { title: Some("Solo".into()), length_ms: Some(2000), ..TrackMeta::default() }
+            }]
         );
 
         let t = tags_from_json(
