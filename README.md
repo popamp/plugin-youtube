@@ -46,9 +46,10 @@ format support.
 
 ## Tested with
 
-yt-dlp 2026.10.26 and ffmpeg 6.1.1 on Ubuntu: a video and a `youtu.be`
-link (title, uploader, length, seeking), a channel's videos, and an
-unavailable video (its error shows in Popamp).
+yt-dlp 2026.12.12 and ffmpeg 8.0.1 on Ubuntu, with Popamp 1.6: a video
+(title, uploader, length, seeking), a channel's videos, and an
+unavailable video (its error shows in Popamp). Before that, yt-dlp
+2026.10.26 and ffmpeg 6.1.1, with a `youtu.be` link too.
 
 ## Build
 
