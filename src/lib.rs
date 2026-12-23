@@ -9,7 +9,7 @@ pub mod youtube;
 mod plugin {
     use crate::youtube::{self, Cache, Resolved, Settings};
     use extism_pdk::*;
-    use popamp_plugin_api::{ExecOutput, ExecRequest, Play, Tags, Track, Version, VERSION};
+    use popamp_plugin_api::{ExecOutput, ExecRequest, Play, Track, TrackMeta, Version, VERSION};
     use std::cell::RefCell;
     use std::collections::BTreeMap;
 
@@ -56,7 +56,7 @@ mod plugin {
     }
 
     #[plugin_fn]
-    pub fn describe(Json(location): Json<String>) -> FnResult<Json<Option<Tags>>> {
+    pub fn describe(Json(location): Json<String>) -> FnResult<Json<Option<TrackMeta>>> {
         Ok(Json(Some(resolve(&location, &settings()?)?.tags)))
     }
 
