@@ -27,9 +27,13 @@ mod plugin {
         Ok(Settings { format: config::get("format")?.unwrap_or_default() })
     }
 
-    fn ytdlp(command: &str, vars: BTreeMap<String, String>) -> Result<serde_json::Value, Error> {
+    fn ytdlp(
+        command: &str,
+        vars: BTreeMap<String, String>,
+        read: fn(ExecOutput) -> Result<serde_json::Value, String>,
+    ) -> Result<serde_json::Value, Error> {
         let out = unsafe { popamp_exec(Json(ExecRequest { command: command.into(), vars }))? }.0;
-        youtube::ytdlp_json(out).map_err(Error::msg)
+        read(out).map_err(Error::msg)
     }
 
     fn resolve(url: &str, s: &Settings) -> Result<Resolved, Error> {
@@ -37,7 +41,7 @@ mod plugin {
         if let Some(r) = CACHE.with_borrow(|c| c.get(url, now)) {
             return Ok(r);
         }
-        let r = Resolved::from_json(&ytdlp("resolve", s.resolve_vars(url))?).map_err(Error::msg)?;
+        let r = Resolved::from_json(&ytdlp("resolve", s.resolve_vars(url), youtube::printed_fields)?).map_err(Error::msg)?;
         CACHE.with_borrow_mut(|c| c.put(url, now, r.clone()));
         Ok(r)
     }
@@ -52,7 +56,7 @@ mod plugin {
         if youtube::is_single_video(&location) {
             return Ok(Json(None));
         }
-        Ok(Json(Some(youtube::parse_listing(&ytdlp("list", youtube::list_vars(&location))?))))
+        Ok(Json(Some(youtube::parse_listing(&ytdlp("list", youtube::list_vars(&location), youtube::ytdlp_json)?))))
     }
 
     #[plugin_fn]

@@ -42,7 +42,12 @@ Popamp's HTTP proxy (Preferences) is passed to both programs.
 Keep `yt-dlp` up to date (`pipx install yt-dlp`; distribution packages
 are often too old), because YouTube changes often break old versions.
 Recent versions also want a JavaScript runtime such as `deno` for full
-format support.
+format support; without one YouTube refuses some streams (403). yt-dlp
+looks for it in `PATH`, as Popamp sees it: deno's own installer puts it
+in `~/.deno/bin`, which a desktop session may not have in `PATH`.
+
+The plug-in asks yt-dlp only for the fields it reads (`-O`), not its
+whole JSON, which may be over 10 MB with machine-translated captions.
 
 ## Tested with
 

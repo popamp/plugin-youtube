@@ -12,7 +12,7 @@ slow = true
 [[permissions.exec]]
 id = "resolve"
 program = "yt-dlp"
-args = ["--no-warnings", "--no-progress", ["--proxy", "{proxy}"], "-j", "--no-playlist", "-f", "{format}", "--", "{url}"]
+args = ["--no-warnings", "--no-progress", ["--proxy", "{proxy}"], "--no-playlist", "-f", "{format}", "--output-na-placeholder", "null", "-O", "%(track)j", "-O", "%(title)j", "-O", "%(artist)j", "-O", "%(creator)j", "-O", "%(uploader)j", "-O", "%(channel)j", "-O", "%(album)j", "-O", "%(release_year)j", "-O", "%(genre)j", "-O", "%(webpage_url)j", "-O", "%(duration)j", "-O", "%(abr)j", "-O", "%(asr)j", "-O", "%(audio_channels)j", "-O", "%(acodec)j", "-O", "%(url)j", "-O", "%(http_headers)j", "-O", "%(is_live)j", "--", "{url}"]
 [permissions.exec.vars]
 format = { type = "text" }
 url = { type = "url", hosts = ["youtube.com", "*.youtube.com", "youtu.be", "youtube-nocookie.com", "www.youtube-nocookie.com"] }

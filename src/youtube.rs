@@ -61,8 +61,55 @@ pub fn is_single_video(url: &str) -> bool {
         || query.split('&').any(|kv| kv.starts_with("v="))
 }
 
+/// The fields of one video that `resolve` prints, one JSON value a line
+/// (`null` when it has none), in the order of its `-O` arguments in
+/// `plugin.toml`. Only what is read here: yt-dlp's whole JSON may be over
+/// 10 MB, mostly machine-translated captions, and the plug-in has 64 MiB.
+pub const FIELDS: [&str; 18] = [
+    "track",
+    "title",
+    "artist",
+    "creator",
+    "uploader",
+    "channel",
+    "album",
+    "release_year",
+    "genre",
+    "webpage_url",
+    "duration",
+    "abr",
+    "asr",
+    "audio_channels",
+    "acodec",
+    "url",
+    "http_headers",
+    "is_live",
+];
+
+/// The video's [`FIELDS`] as `resolve` printed them, or the error to show.
+pub fn printed_fields(out: ExecOutput) -> Result<Value, String> {
+    let stdout = ytdlp_stdout(out)?;
+    let lines: Vec<&str> = stdout.lines().collect();
+    if lines.len() != FIELDS.len() {
+        return Err(format!("yt-dlp printed {} lines, not {}", lines.len(), FIELDS.len()));
+    }
+    let mut fields = serde_json::Map::new();
+    for (key, line) in FIELDS.iter().zip(lines) {
+        let value: Value = serde_json::from_str(line).map_err(|e| format!("yt-dlp printed bad JSON for {key}: {e}"))?;
+        if !value.is_null() {
+            fields.insert(key.to_string(), value);
+        }
+    }
+    Ok(Value::Object(fields))
+}
+
 /// yt-dlp's JSON, or the error to show.
 pub fn ytdlp_json(out: ExecOutput) -> Result<Value, String> {
+    serde_json::from_str(&ytdlp_stdout(out)?).map_err(|e| format!("yt-dlp returned bad JSON: {e}"))
+}
+
+/// What yt-dlp printed, or the error to show.
+fn ytdlp_stdout(out: ExecOutput) -> Result<String, String> {
     if let Some(e) = out.error {
         return Err(match e.ends_with(" not found") {
             true => format!("{e}: install yt-dlp to play YouTube links"),
@@ -74,7 +121,7 @@ pub fn ytdlp_json(out: ExecOutput) -> Result<Value, String> {
         let line = err.lines().rev().find(|l| l.contains("ERROR")).or_else(|| err.lines().last()).unwrap_or("yt-dlp failed");
         return Err(line.trim().trim_start_matches("ERROR: ").to_string());
     }
-    serde_json::from_str(&out.stdout).map_err(|e| format!("yt-dlp returned bad JSON: {e}"))
+    Ok(out.stdout)
 }
 
 fn str_field(v: &Value, keys: &[&str]) -> Option<String> {
@@ -227,6 +274,39 @@ mod tests {
         for name in ["format", "url", "user_agent", "headers", "stream"] {
             assert!(manifest.contains(&format!("\"{{{name}}}\"")), "{name}");
         }
+    }
+
+    #[test]
+    fn the_manifest_prints_the_fields_the_plugin_reads() {
+        let manifest = include_str!("../plugin.toml");
+        let printed: Vec<&str> = manifest.split("\"%(").skip(1).map(|s| s.split(")j\"").next().unwrap()).collect();
+        assert_eq!(printed, FIELDS);
+    }
+
+    #[test]
+    fn a_video_is_read_from_its_printed_fields_alone() {
+        let whole = serde_json::json!({
+            "title": "Me at the zoo", "uploader": "jawed", "duration": 19, "abr": 129.5, "asr": 44100,
+            "url": "https://r1.googlevideo.com/v", "http_headers": {"User-Agent": "UA"}, "is_live": false,
+            "automatic_captions": {"de": [{"url": "https://www.youtube.com/api/timedtext"}]},
+        });
+        let lines: Vec<String> = FIELDS.iter().map(|k| whole.get(*k).map_or("null".into(), Value::to_string)).collect();
+        let out = ExecOutput { status: Some(0), stdout: lines.join("\n") + "\n", ..ExecOutput::default() };
+        let printed = printed_fields(out).unwrap();
+        assert_eq!(Resolved::from_json(&printed), Resolved::from_json(&whole));
+        assert_eq!(printed.get("automatic_captions"), None, "not asked for");
+    }
+
+    #[test]
+    fn printed_fields_that_do_not_fit_are_an_error() {
+        let out = |stdout: &str| ExecOutput { status: Some(0), stdout: stdout.into(), ..ExecOutput::default() };
+        assert_eq!(printed_fields(out("\"a\"\n")), Err(format!("yt-dlp printed 1 lines, not {}", FIELDS.len())));
+        let bad = vec!["NA"; FIELDS.len()].join("\n");
+        assert!(printed_fields(out(&bad)).unwrap_err().starts_with("yt-dlp printed bad JSON for track"));
+        assert_eq!(
+            printed_fields(ExecOutput { status: Some(1), stderr: "ERROR: [youtube] a: Video unavailable".into(), ..ExecOutput::default() }),
+            Err("[youtube] a: Video unavailable".into())
+        );
     }
 
     #[test]
